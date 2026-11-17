@@ -5,9 +5,12 @@ import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 跨进程链路传播（M15）：把 Micrometer / OTel 的当前上下文与 Kafka 消息头互转。
@@ -18,6 +21,10 @@ import java.nio.charset.StandardCharsets;
  */
 @Component
 public class TracePropagation {
+
+    /** W3C 链路字段名（Outbox 落库 / 重投时按这两个 key 恢复）。 */
+    public static final String TRACEPARENT = "traceparent";
+    public static final String TRACESTATE = "tracestate";
 
     /** Kafka Headers 适配：传播字段按 UTF-8 写入（traceparent 为 ASCII，兼容其他 baggage）。 */
     private static final Propagator.Setter<Headers> SETTER =
@@ -43,6 +50,18 @@ public class TracePropagation {
         if (current != null) {
             propagator.inject(current.context(), headers, SETTER);
         }
+    }
+
+    /**
+     * 捕获当前 span 上下文的传播字段（Outbox 场景：投递可能晚于业务请求，先落库再恢复）。
+     * 非请求线程没有 span 时返回空 Map。
+     */
+    public Map<String, String> captureHeaders() {
+        RecordHeaders headers = new RecordHeaders();
+        inject(headers);
+        Map<String, String> captured = new LinkedHashMap<>();
+        headers.forEach(header -> captured.put(header.key(), headerValue(header)));
+        return captured;
     }
 
     /**
