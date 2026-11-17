@@ -1,5 +1,6 @@
 package org.example.finflowrisk;
 
+import org.example.finflowbackend.common.config.KafkaConfig;
 import org.example.finflowbackend.risk.service.RiskDecisionService;
 import org.example.finflowbackend.risk.service.RiskEngine;
 import org.mybatis.spring.annotation.MapperScan;
@@ -28,13 +29,16 @@ import org.springframework.context.annotation.Import;
         "org.example.finflowbackend.risk.web",
         "org.example.finflowbackend.common.tunable",
         "org.example.finflowbackend.common.event",
+        // Outbox：风控事件与业务数据同库事务落库，由统一发布器 / 补偿任务处理
+        "org.example.finflowbackend.common.outbox",
+        "org.example.finflowbackend.common.lock",
         // M15：RiskEngine 经 DomainEventPublisher 发事件，需要 TracePropagation 注入 traceparent
         "org.example.finflowbackend.common.trace",
         "org.example.finflowrisk"
 })
-@Import({RiskEngine.class, RiskDecisionService.class})
+@Import({RiskEngine.class, RiskDecisionService.class, KafkaConfig.class})
 @ConfigurationPropertiesScan("org.example.finflowbackend.risk.config")
-@MapperScan("org.example.finflowbackend.risk.mapper")
+@MapperScan({"org.example.finflowbackend.risk.mapper", "org.example.finflowbackend.common.outbox.mapper"})
 public class RiskServiceApplication {
 
     public static void main(String[] args) {

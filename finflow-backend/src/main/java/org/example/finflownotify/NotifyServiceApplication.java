@@ -1,5 +1,6 @@
 package org.example.finflownotify;
 
+import org.example.finflowbackend.common.config.KafkaConfig;
 import org.example.finflowbackend.common.config.MybatisPlusConfig;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
@@ -34,6 +35,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "org.example.finflowbackend.notify",
         "org.example.finflowbackend.common.tunable",
         "org.example.finflowbackend.common.event",
+        // Outbox：统一事件出口的登记与补偿任务
+        "org.example.finflowbackend.common.outbox",
         // 消费端链路恢复（M15）与事件发布器依赖 TracePropagation / KafkaTraceRecordInterceptor
         "org.example.finflowbackend.common.trace",
         "org.example.finflowbackend.common.lock",
@@ -41,11 +44,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "org.example.finflowbackend.common.exception",
         "org.example.finflownotify"
 })
-@Import(MybatisPlusConfig.class)
+@Import({MybatisPlusConfig.class, KafkaConfig.class})
 @ConfigurationPropertiesScan("org.example.finflowbackend.notification")
 @MapperScan({"org.example.finflowbackend.webhook.mapper",
         "org.example.finflowbackend.notification.mapper",
-        "org.example.finflowbackend.notify.mapper"})
+        "org.example.finflowbackend.notify.mapper",
+        "org.example.finflowbackend.common.outbox.mapper"})
 @EnableKafka
 @EnableScheduling
 public class NotifyServiceApplication {

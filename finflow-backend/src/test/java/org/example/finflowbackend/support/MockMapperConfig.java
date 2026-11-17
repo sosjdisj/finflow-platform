@@ -289,4 +289,10 @@ public class MockMapperConfig {
     public org.example.finflowbackend.openapi.mapper.MerchantOpenApiQuotaMapper merchantOpenApiQuotaMapper() {
         return Mockito.mock(org.example.finflowbackend.openapi.mapper.MerchantOpenApiQuotaMapper.class);
     }
+
+    // 事件 Outbox（DomainEventPublisher 依赖，test profile 无真实数据源）
+    @Bean
+    public org.example.finflowbackend.common.outbox.mapper.OutboxEventMapper outboxEventMapper() {
+        return Mockito.mock(org.example.finflowbackend.common.outbox.mapper.OutboxEventMapper.class);
+    }
 }

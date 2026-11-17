@@ -104,6 +104,18 @@ finflow:
     # 到期扫描间隔（毫秒）——调度技术参数，不走配置中心；最大重试次数已迁至
     # finflow.webhook.max-retries（M16 起由 TunableConfig 读取，V41 已删除 system_config 存量行）
     scan-fixed-delay-ms: 60000
+  outbox:
+    # 领域事件补偿：首次投递由事务提交后立即发起，定时任务只兜底失败 / 进程崩溃
+    scan-fixed-delay-ms: 30000
+    # 插入后延迟多少秒才允许定时任务接手，避免与 afterCommit 首次投递并发
+    initial-delay-seconds: 60
+    # 失败退避：base * 2^(retry-1)，封顶 max
+    retry-base-seconds: 10
+    retry-max-seconds: 600
+    # 达到该重试次数置 DEAD（保留报文，日志 ERROR 供告警抓取）
+    max-retries: 10
+    # 单次投递同步等待上限（配合 Kafka max.block.ms=3s）
+    send-timeout-ms: 5000
   notify:
     # M16 通知能力部署形态：local=backend 进程内（默认，回退路径）；remote=经 Feign 调独立通知服务
     mode: ${FINFLOW_NOTIFY_MODE:local}

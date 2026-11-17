@@ -1,64 +1,67 @@
 package org.example.finflowbackend.common.event;
 
-import org.apache.kafka.clients.producer.ProducerRecord;
-import org.example.finflowbackend.common.trace.TracePropagation;
+import org.example.finflowbackend.common.outbox.service.OutboxDeliveryService;
+import org.example.finflowbackend.common.outbox.service.OutboxStore;
 import org.example.finflowbackend.contract.DomainEvent;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * M15：领域事件出口把 traceparent 注入 Kafka 消息头；事务内仍然只在提交后发送。
+ * 事件出口走 Outbox：事务内先落库，提交后才投递。
  */
 class DomainEventPublisherTest {
 
-    private final KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
-    private final ObjectMapper objectMapper = mock(ObjectMapper.class);
-    private final TracePropagation tracePropagation = mock(TracePropagation.class);
-    private final DomainEventPublisher publisher =
-            new DomainEventPublisher(kafkaTemplate, objectMapper, tracePropagation);
+    private final OutboxStore outboxStore = mock(OutboxStore.class);
+    private final OutboxDeliveryService deliveryService = mock(OutboxDeliveryService.class);
+    private final DomainEventPublisher publisher = new DomainEventPublisher(outboxStore, deliveryService);
 
     @Test
-    void sendsRecordWithTraceHeaders() {
-        when(objectMapper.writeValueAsString(any())).thenReturn("{\"eventType\":\"payment.succeeded\"}");
+    void savesOutboxAndDeliversImmediatelyWithoutTransaction() {
+        DomainEvent event = DomainEvent.of("payment.succeeded", Map.of("paymentId", "P001"));
+        when(outboxStore.save("payment.succeeded", "P001", event)).thenReturn(7L);
 
-        publisher.publish("payment.succeeded", "P001",
-                DomainEvent.of("payment.succeeded", Map.of("paymentId", "P001")));
+        publisher.publish("payment.succeeded", "P001", event);
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
-        verify(kafkaTemplate).send(captor.capture());
-        ProducerRecord<String, String> record = captor.getValue();
-        assertEquals("payment.succeeded", record.topic());
-        assertEquals("P001", record.key());
-        assertEquals("{\"eventType\":\"payment.succeeded\"}", record.value());
-        verify(tracePropagation).inject(record.headers());
+        verify(outboxStore).save("payment.succeeded", "P001", event);
+        verify(deliveryService).deliverAsync(7L);
     }
 
     @Test
-    void defersSendUntilAfterCommitInsideTransaction() {
-        when(objectMapper.writeValueAsString(any())).thenReturn("{}");
+    void defersDeliveryUntilAfterCommitInsideTransaction() {
+        DomainEvent event = DomainEvent.of("payment.succeeded", Map.of());
+        when(outboxStore.save(any(), any(), any())).thenReturn(8L);
         TransactionSynchronizationManager.initSynchronization();
         try {
-            publisher.publish("payment.succeeded", "P001", DomainEvent.of("payment.succeeded", Map.of()));
-            verifyNoInteractions(kafkaTemplate);
+            publisher.publish("payment.succeeded", "P001", event);
+            // 事务内只登记，不投递
+            verifyNoInteractions(deliveryService);
 
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
-            verify(kafkaTemplate).send(any(ProducerRecord.class));
+            verify(deliveryService).deliverAsync(8L);
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    @Test
+    void firstDeliveryFailureDoesNotBreakCommittedBusinessCall() {
+        DomainEvent event = DomainEvent.of("payment.succeeded", Map.of());
+        when(outboxStore.save(any(), any(), any())).thenReturn(9L);
+        doThrow(new IllegalStateException("kafka down")).when(deliveryService).deliverAsync(9L);
+
+        assertDoesNotThrow(() -> publisher.publish("payment.succeeded", "P001", event));
+        // 事件已落库，定时补偿会接手
+        verify(outboxStore).save("payment.succeeded", "P001", event);
     }
 }

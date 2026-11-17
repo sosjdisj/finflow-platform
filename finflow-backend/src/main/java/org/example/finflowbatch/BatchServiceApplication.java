@@ -1,6 +1,7 @@
 package org.example.finflowbatch;
 
 import org.example.finflowbackend.channel.service.PaymentTransactionService;
+import org.example.finflowbackend.common.config.KafkaConfig;
 import org.example.finflowbackend.common.config.MybatisPlusConfig;
 import org.example.finflowbackend.reconciliation.service.ReconciliationMatchService;
 import org.example.finflowbackend.system.service.impl.ConfigServiceImpl;
@@ -25,14 +26,18 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "org.example.finflowbackend.reconciliation.task",
         // 对账异常事件仍在事务提交后发布（S33 通知源），复用同一事件发布器
         "org.example.finflowbackend.common.event",
+        // Outbox：事件登记与补偿任务
+        "org.example.finflowbackend.common.outbox",
+        "org.example.finflowbackend.common.lock",
         "org.example.finflowbackend.common.trace",
         "org.example.finflowbatch"
 })
-@Import({MybatisPlusConfig.class, ReconciliationMatchService.class,
+@Import({MybatisPlusConfig.class, KafkaConfig.class, ReconciliationMatchService.class,
         PaymentTransactionService.class, ConfigServiceImpl.class})
 @MapperScan({"org.example.finflowbackend.reconciliation.mapper",
         "org.example.finflowbackend.channel.mapper",
-        "org.example.finflowbackend.system.mapper"})
+        "org.example.finflowbackend.system.mapper",
+        "org.example.finflowbackend.common.outbox.mapper"})
 @EnableScheduling
 public class BatchServiceApplication {
 

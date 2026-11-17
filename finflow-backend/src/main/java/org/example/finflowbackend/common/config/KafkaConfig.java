@@ -25,6 +25,11 @@ public class KafkaConfig {
                 env.getProperty("spring.kafka.bootstrap-servers", "localhost:9092"));
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+        // Outbox 投递必须有界：Broker 不可用时 send 最多阻塞 max.block.ms 就失败，交给定时任务重投，
+        // 不能沿用默认 60s 拖死提交后回调或补偿批次
+        props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 3000);
+        props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 3000);
+        props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 6000);
         return new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(props));
     }
 }
