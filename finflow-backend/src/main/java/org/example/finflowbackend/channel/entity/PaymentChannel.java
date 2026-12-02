@@ -34,6 +34,12 @@ public class PaymentChannel {
     /** 启停状态：true 启用。 */
     private Boolean enabled;
 
+    /** 路由优先级：数值越小越优先（V45）。 */
+    private Integer priority;
+
+    /** 同优先级内加权随机权重：<=0 不参与（V45）。 */
+    private Integer weight;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

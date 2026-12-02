@@ -19,9 +19,11 @@ import java.util.function.BiFunction;
 public class LocalChannelOperations implements ChannelOperationsApi {
 
     private final ChannelRouter channelRouter;
+    private final ChannelHealthTracker healthTracker;
 
-    public LocalChannelOperations(ChannelRouter channelRouter) {
+    public LocalChannelOperations(ChannelRouter channelRouter, ChannelHealthTracker healthTracker) {
         this.channelRouter = channelRouter;
+        this.healthTracker = healthTracker;
     }
 
     @Override
@@ -47,12 +49,21 @@ public class LocalChannelOperations implements ChannelOperationsApi {
     /** 路由失败按业务失败返回（accepted=false），保持与远程实现的契约一致。 */
     private ChannelResult invoke(ChannelRequest request,
                                  BiFunction<ChannelAdapter, ChannelRequest, ChannelResult> action) {
+        ChannelAdapter channel;
         try {
-            return action.apply(channelRouter.route(request.paymentMethod()), request);
+            channel = channelRouter.route(request.paymentMethod());
         } catch (BusinessException e) {
             if (e.getErrorCode() == ChannelErrorCode.CHANNEL_NOT_FOUND) {
                 return new ChannelResult(null, false, null, null, e.getMessage());
             }
+            throw e;
+        }
+        try {
+            ChannelResult result = action.apply(channel, request);
+            healthTracker.record(channel.channelCode(), result.accepted());
+            return result;
+        } catch (RuntimeException e) {
+            healthTracker.record(channel.channelCode(), false);
             throw e;
         }
     }
